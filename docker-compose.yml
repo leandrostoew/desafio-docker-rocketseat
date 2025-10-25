@@ -1,0 +1,62 @@
+version: "3.9"
+
+services:
+  app:
+    build: ./app
+    env_file: .env
+    environment:
+      APP_PORT: ${APP_PORT}
+      APP_ENV: ${APP_ENV}
+      REDIS_HOST: ${REDIS_HOST}
+      REDIS_PORT: ${REDIS_PORT}
+      DATABASE_URL: ${DATABASE_URL}
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks: [ back, front ]
+
+  nginx:
+    image: nginx:1.27-alpine
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "${PUBLIC_HTTP_PORT}:80"
+    depends_on:
+      app:
+        condition: service_started
+    networks: [ front ]
+    healthcheck:
+      test: ["CMD","wget","-qO-","http://app:8080/health"]
+      interval: 20s
+      timeout: 3s
+      retries: 3
+
+  db:
+    image: postgres:16-alpine
+    env_file: .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [ back ]
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    networks: [ back ]
+
+networks:
+  front:
+  back:
+
+volumes:
+  pgdata:
+
